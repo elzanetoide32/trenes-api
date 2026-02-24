@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <title>Panel de Trenes</title>
+  <style>
+    body {
+      font-family: Arial;
+      background: #111;
+      color: white;
+      padding: 20px;
+    }
+
+    h1 {
+      color: #00e676;
+    }
+
+    select {
+      padding: 10px;
+      margin: 10px;
+      font-size: 16px;
+      border-radius: 8px;
+      border: none;
+    }
+
+    .card {
+      background: #1e1e1e;
+      padding: 15px;
+      margin-top: 15px;
+      border-radius: 10px;
+      border-left: 5px solid #00e676;
+    }
+
+    .destino {
+      font-size: 20px;
+      font-weight: bold;
+      color: #00e676;
+    }
+
+    .tren {
+      margin: 5px 0;
+      font-size: 16px;
+    }
+    #panel {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 12px;
+  margin-top: 20px;
+}
+
+.card-tren {
+  background: #111;
+  color: #fff;
+  border-radius: 12px;
+  padding: 16px;
+  font-family: sans-serif;
+  box-shadow: 0 4px 12px rgba(0,0,0,0.3);
+  border-left: 6px solid #00c853;
+}
+
+.destino {
+  font-size: 18px;
+  font-weight: bold;
+  margin-bottom: 8px;
+}
+
+.tiempo {
+  font-size: 24px;
+  font-weight: bold;
+  color: #00e676;
+}
+
+.hora, .anden {
+  font-size: 14px;
+  opacity: 0.9;
+}
+  </style>
+</head>
+<body>
+  <h1>🚆 Panel de Trenes en Vivo</h1>
+
+  <label>Gerencia:</label>
+  <select id="gerencia">
+    <option value="">Seleccionar...</option>
+  </select>
+
+  <label>Ramal:</label>
+  <select id="ramal" disabled>
+    <option value="">Seleccionar...</option>
+  </select>
+
+  <label>Estación:</label>
+  <select id="estacion" disabled>
+    <option value="">Seleccionar...</option>
+  </select>
+
+  <div id="panel"></div>
+
+<script>
+const API = "http://localhost:3000";
+
+const gerenciaSelect = document.getElementById("gerencia");
+const ramalSelect = document.getElementById("ramal");
+const estacionSelect = document.getElementById("estacion");
+const panel = document.getElementById("panel");
+
+// 1️⃣ Cargar gerencias
+const cargarGerencias = async () => {
+  const res = await fetch(`${API}/gerencias`);
+  const gerencias = await res.json();
+
+  gerencias.forEach(g => {
+    const option = document.createElement("option");
+    option.value = g.id;
+    option.textContent = g.nombre;
+    gerenciaSelect.appendChild(option);
+  });
+};
+
+// 2️⃣ Cuando selecciona gerencia → cargar ramales
+gerenciaSelect.addEventListener("change", async () => {
+  const idGerencia = gerenciaSelect.value;
+
+  ramalSelect.innerHTML = '<option value="">Seleccionar...</option>';
+  estacionSelect.innerHTML = '<option value="">Seleccionar...</option>';
+  ramalSelect.disabled = true;
+  estacionSelect.disabled = true;
+  panel.innerHTML = "";
+
+  if (!idGerencia) return;
+
+  const res = await fetch(`${API}/ramales/${idGerencia}`);
+  const ramales = await res.json();
+
+  ramales.forEach(r => {
+    const option = document.createElement("option");
+    option.value = r.id;
+    option.textContent = r.nombre;
+    ramalSelect.appendChild(option);
+  });
+
+  ramalSelect.disabled = false;
+});
+
+// 3️⃣ Cuando selecciona ramal → cargar estaciones
+ramalSelect.addEventListener("change", async () => {
+  const idRamal = ramalSelect.value;
+
+  estacionSelect.innerHTML = '<option value="">Seleccionar...</option>';
+  estacionSelect.disabled = true;
+  panel.innerHTML = "";
+
+  if (!idRamal) return;
+
+  // 🔥 ESTA ES LA URL CORRECTA SEGÚN TU BACKEND
+  const res = await fetch(`${API}/estaciones?idRamal=${idRamal}`);
+  const estaciones = await res.json();
+
+  console.log("Estaciones:", estaciones);
+
+  estaciones.forEach(est => {
+    const option = document.createElement("option");
+
+    // tu API devuelve id_estacion (ya lo confirmaste)
+    option.value = est.id_estacion;
+    option.textContent = est.nombre;
+
+    estacionSelect.appendChild(option);
+  });
+
+  estacionSelect.disabled = false;
+});
+
+// 4️⃣ Mostrar próximos trenes
+estacionSelect.addEventListener("change", async () => {
+  const idEstacion = estacionSelect.value;
+
+  console.log("ID estación enviado:", idEstacion);
+
+  if (!idEstacion) {
+    panel.innerHTML = "<p>Seleccioná una estación.</p>";
+    return;
+  }
+
+  panel.innerHTML = "Cargando trenes...";
+
+  const res = await fetch(`${API}/proximos/${idEstacion}`);
+
+  if (!res.ok) {
+    panel.innerHTML = "<p>Error obteniendo trenes.</p>";
+    return;
+  }
+
+  const data = await res.json();
+  renderTrenes(data.sentidos || {});
+});
+
+// 5️⃣ Render panel
+const renderTrenes = (sentidos) => {
+  panel.innerHTML = "";
+
+  // Unificamos ida y vuelta en una sola lista
+  const todosLosTrenes = [
+    ...(sentidos.ida || []),
+    ...(sentidos.vuelta || [])
+  ];
+
+  if (!todosLosTrenes.length) {
+    panel.innerHTML = "<p>No hay trenes próximos.</p>";
+    return;
+  }
+
+  todosLosTrenes.forEach(tren => {
+    const card = document.createElement("div");
+    card.className = "card-tren";
+
+    const destino = document.createElement("div");
+    destino.className = "destino";
+    destino.textContent = `Destino: ${tren.destino || "N/D"}`;
+
+    const tiempo = document.createElement("div");
+    tiempo.className = "tiempo";
+    tiempo.textContent = `⏱ ${tren.minutosRestantes} min`;
+
+    const hora = document.createElement("div");
+    hora.className = "hora";
+    hora.textContent = `🕒 Hora: ${tren.hora}`;
+
+    const anden = document.createElement("div");
+    anden.className = "anden";
+    anden.textContent = `🚉 Andén: ${tren["andén"] || "-"}`;
+
+    card.appendChild(destino);
+    card.appendChild(tiempo);
+    card.appendChild(hora);
+    card.appendChild(anden);
+
+    panel.appendChild(card);
+  });
+};
+
+
+// Inicializar
+cargarGerencias();
+</script>
+</body>
+</html>
